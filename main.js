@@ -11,6 +11,10 @@ if (process.platform === 'win32') {
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { detectLaunchOrigin } = require('./src/launch-origin');
+
+// Snapshot launch origin at process startup (before any short-lived parent exits)
+const launchOrigin = detectLaunchOrigin({ isPackaged: app.isPackaged });
 
 ipcMain.on('sync:get-quiet-mode', (event) => {
   try {
@@ -50,10 +54,25 @@ function findExternalConfig() {
 }
 
 function isPortableMode() {
+  if (
+    process.env.CUE_PORTABLE_MODE === '1' ||
+    process.env.CUE_PORTABLE_CONFIG_PATH ||
+    process.env.CUE_CONFIG_PATH ||
+    launchOrigin.reason === 'cli-launched-by' ||
+    launchOrigin.reason === 'cli-portable' ||
+    launchOrigin.reason === 'env-launched-by'
+  ) {
+    return true;
+  }
+  // In packaged builds, preserve same-directory config ONLY when we safely
+  // determined a manual double-click launch of the executable; otherwise
+  // assume portable behavior and delete the config file on exit.
+  if (app.isPackaged) {
+    return !launchOrigin.isManualExeLaunch;
+  }
   return Boolean(
     process.env.PORTABLE_EXECUTABLE_DIR ||
-    process.env.PORTABLE_EXECUTABLE_FILE ||
-    process.env.CUE_PORTABLE_MODE === '1'
+    process.env.PORTABLE_EXECUTABLE_FILE
   );
 }
 

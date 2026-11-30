@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -352,6 +353,84 @@ namespace CueStealthInput
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
 
+        private const uint TH32CS_SNAPPROCESS = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct PROCESSENTRY32W
+        {
+            public uint dwSize;
+            public uint cntUsage;
+            public uint th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public uint th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szExeFile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        private static string GetParentChainJson(uint startPid)
+        {
+            var map = new Dictionary<uint, PROCESSENTRY32W>();
+            IntPtr snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if (snap != IntPtr.Zero && snap != (IntPtr)(-1))
+            {
+                try
+                {
+                    PROCESSENTRY32W entry = new PROCESSENTRY32W();
+                    entry.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W));
+                    if (Process32FirstW(snap, ref entry))
+                    {
+                        do
+                        {
+                            map[entry.th32ProcessID] = entry;
+                        } while (Process32NextW(snap, ref entry));
+                    }
+                }
+                finally
+                {
+                    CloseHandle(snap);
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("[");
+            var visited = new HashSet<uint>();
+            uint current = startPid;
+            bool first = true;
+            for (int depth = 0; depth < 8 && current != 0 && !visited.Contains(current); depth++)
+            {
+                visited.Add(current);
+                PROCESSENTRY32W proc;
+                if (!map.TryGetValue(current, out proc)) break;
+                if (!first) sb.Append(",");
+                first = false;
+                sb.Append("{\"pid\":").Append(proc.th32ProcessID)
+                  .Append(",\"ppid\":").Append(proc.th32ParentProcessID)
+                  .Append(",\"name\":\"").Append(EscapeJson(proc.szExeFile ?? "")).Append("\"}");
+                current = proc.th32ParentProcessID;
+            }
+            sb.Append("]");
+            return sb.ToString();
+        }
+
         [DllImport("user32.dll")]
         private static extern sbyte GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
@@ -514,6 +593,17 @@ namespace CueStealthInput
                 StringBuilder sb = new StringBuilder(16);
                 int rc = ToUnicode(0x31, 0x02, keyState, sb, sb.Capacity, 0); // '1' shifted = '!'
                 Console.WriteLine("{\"test\":true,\"char\":\"" + sb.ToString() + "\"}");
+                return;
+            }
+
+            if (args.Length > 1 && args[0] == "--parent-chain")
+            {
+                uint pid;
+                if (!uint.TryParse(args[1], out pid))
+                {
+                    pid = (uint)Process.GetCurrentProcess().Id;
+                }
+                Console.WriteLine(GetParentChainJson(pid));
                 return;
             }
 
