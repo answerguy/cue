@@ -160,21 +160,84 @@ function buildJDBlock(jd, limit = 600) {
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
+function normalizeContextValue(val) {
+  if (!val) return '';
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => {
+        if (!item) return '';
+        if (typeof item === 'string') return item.trim();
+        if (typeof item === 'object') {
+          const q = item.question || item.q || item.prompt || '';
+          const a = item.answer || item.a || item.response || item.story || '';
+          if (q && a) return `Q: ${String(q).trim()}\nA: ${String(a).trim()}`;
+          return Object.entries(item)
+            .filter(([, v]) => v != null && String(v).trim())
+            .map(([k, v]) => `${k}: ${String(v).trim()}`)
+            .join('\n');
+        }
+        return String(item).trim();
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  if (typeof val === 'object') {
+    return Object.entries(val)
+      .filter(([, v]) => v != null && String(v).trim())
+      .map(([k, v]) => `${k}: ${normalizeContextValue(v)}`)
+      .join('\n');
+  }
+  return String(val).trim();
+}
+
+function joinUniqueNonEmpty(values) {
+  const seen = new Set();
+  const out = [];
+  for (const v of values) {
+    const text = normalizeContextValue(v);
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    out.push(text);
+  }
+  return out.join('\n\n');
+}
+
+function resolveResumeText(settings = {}) {
+  if (!settings || typeof settings !== 'object') return '';
+  return joinUniqueNonEmpty([
+    settings.resumeConfig,
+    settings.resumeText,
+    settings.profile && settings.profile.resume
+  ]);
+}
+
+function resolveHrText(settings = {}) {
+  if (!settings || typeof settings !== 'object') return '';
+  return joinUniqueNonEmpty([
+    settings.hrConfig,
+    settings.hrQuestions,
+    settings.hrStories,
+    settings.hrQa
+  ]);
+}
+
 /**
  * buildInterviewContext(settings, mode, transcript)
  * Returns a system-prompt string with only the context fields relevant to
  * the detected interview category. Returns null for leetcode mode.
  */
 function buildInterviewContext(settings, mode, transcript) {
+  if (!settings || typeof settings !== 'object') return null;
   // Coding problems and quiet mode never need personal context
   if (mode === 'leetcode' || mode === 'quiet') return null;
 
   const category = detectCategory(transcript || []);
 
-  const resume    = (settings.resumeConfig != null ? settings.resumeConfig : settings.resumeText) || '';
+  const resume    = resolveResumeText(settings);
   const jd        = settings.jobDescription || '';
   const stories   = settings.starStories || '';
-  const hrStories = ((settings.hrConfig != null ? settings.hrConfig : (settings.hrStories || settings.hrQa)) || '').trim();
+  const hrStories = resolveHrText(settings);
   const whyCo     = settings.whyCompany || '';
   const whyLeave  = settings.whyLeaving || '';
   const workStyle = settings.workStyle || '';
@@ -187,6 +250,42 @@ function buildInterviewContext(settings, mode, transcript) {
   const hasJD        = jd.trim().length > 0;
 
   const blocks = [];
+
+  // Dedicated handling for Gemini Live real-time copilot session (fixed for whole call)
+  if (mode === 'live_help') {
+    if (hasResume) {
+      blocks.push(
+        '=== YOUR OWN RESUME, IDENTITY & EXPERIENCE (YOU ARE THIS CANDIDATE) ===\n' +
+        clip(resume.trim(), 8000) + '\n' +
+        'IMPORTANT: You ARE the person described in this resume. Use this exact name, education, work history, projects, and skills whenever asked to introduce yourself or answer background/technical questions.'
+      );
+    }
+    if (hasJD) {
+      blocks.push(buildJDBlock(jd, 500));
+    }
+    if (hasHrStories) {
+      blocks.push(
+        '=== YOUR PREPARED HR QUESTIONS, ANSWERS & STORIES ===\n' +
+        clip(hrStories, 6000) + '\n' +
+        'IMPORTANT: Use these prepared HR answers and stories as your own real experiences and answers when responding to HR, behavioral, or self-introduction questions.'
+      );
+    }
+    if (hasStories) {
+      blocks.push('=== YOUR RELEVANT STAR STORIES ===\n' + clip(stories.trim(), 1500));
+    }
+    if (whyCo)     blocks.push('Why You Want This Company:\n' + clip(whyCo, 400));
+    if (whyLeave)  blocks.push('Why Leaving Current Role:\n' + clip(whyLeave, 300));
+    if (workStyle) blocks.push('Work Style / Values:\n' + clip(workStyle, 400));
+    if (salary)    blocks.push('Salary Target:\n' + salary);
+    if (questions) blocks.push('Questions to Ask Interviewer:\n' + clip(questions, 500));
+
+    if (!blocks.length) return null;
+
+    const tailorNote = hasJD
+      ? '\nTailor your answers to highlight fit with the target role above.'
+      : '';
+    return blocks.join('\n\n') + tailorNote;
+  }
 
   // Dedicated handling for HR mode
   if (mode === 'hr') {
@@ -343,4 +442,11 @@ function buildResumeContext(resumeText, jobDescription, mode) {
   return parts.join('\n\n');
 }
 
-module.exports = { buildInterviewContext, buildResumeContext, detectCategory, parseResume };
+module.exports = {
+  buildInterviewContext,
+  buildResumeContext,
+  detectCategory,
+  parseResume,
+  resolveResumeText,
+  resolveHrText
+};

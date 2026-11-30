@@ -65,18 +65,48 @@ test('resolveGeminiLiveModel allows user customization of both fast and smart mo
   assert.equal(resolveGeminiLiveModel(customModels), 'custom-gemini-live-smart');
 });
 
-test('buildLiveHelpSystem creates first-person copilot prompt with resume and rules context', () => {
+test('buildLiveHelpSystem speaks strictly as the candidate in first person with resume and HR context', () => {
   const prompt = buildLiveHelpSystem({
     resumeConfig: 'Senior Full Stack Engineer with 7 years of distributed systems experience',
     hrConfig: 'Handled high pressure incident by leading post-mortem',
     aiRules: 'Keep responses under 3 sentences.'
   });
 
-  assert.match(prompt, /invisible real-time copilot/i);
+  assert.match(prompt, /You ARE the candidate/i);
+  assert.match(prompt, /NEVER act as an AI assistant, copilot, or "cue"/i);
   assert.match(prompt, /first person/i);
+  assert.match(prompt, /clear, natural English/i);
   assert.match(prompt, /Senior Full Stack Engineer/i);
   assert.match(prompt, /Handled high pressure incident/i);
   assert.match(prompt, /Keep responses under 3 sentences/i);
+});
+
+test('buildLiveHelpSystem resolves resumeText and hrQuestions even when resumeConfig and hrConfig are empty strings', () => {
+  const prompt = buildLiveHelpSystem({
+    resumeConfig: '',
+    hrConfig: '',
+    resumeText: 'Akash Kharate, CSE undergraduate at VIT Chennai specializing in Cyber-Physical Systems.',
+    hrQuestions: [
+      { question: 'Introduce yourself', answer: 'I am Akash Kharate, passionate about ML and full-stack engineering.' }
+    ]
+  });
+
+  assert.match(prompt, /Akash Kharate/);
+  assert.match(prompt, /VIT Chennai/);
+  assert.match(prompt, /Introduce yourself/);
+  assert.match(prompt, /passionate about ML and full-stack engineering/);
+});
+
+test('buildLiveHelpSystem accepts string hrQuestions alongside resumeText', () => {
+  const prompt = buildLiveHelpSystem({
+    resumeConfig: '',
+    hrConfig: '',
+    resumeText: 'Jane Doe — Distributed Systems Engineer',
+    hrQuestions: 'Q: Tell me about yourself\nA: I build resilient payment pipelines.'
+  });
+
+  assert.match(prompt, /Jane Doe/);
+  assert.match(prompt, /resilient payment pipelines/);
 });
 
 test('GeminiLiveHelpSession connects and streams tokens over live session', async () => {

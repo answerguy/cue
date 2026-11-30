@@ -4349,7 +4349,12 @@
     updateAiRulesCounter();
     // HR tab
     const hrQaEl = $('#hr-qa');
-    if (hrQaEl) hrQaEl.value = settings.hrConfig || settings.hrStories || settings.hrQa || '';
+    if (hrQaEl) {
+      const hrQuestionsVal = Array.isArray(settings.hrQuestions)
+        ? settings.hrQuestions.map((q) => (typeof q === 'string' ? q : JSON.stringify(q))).join('\n')
+        : (settings.hrQuestions || '');
+      hrQaEl.value = settings.hrConfig || settings.hrStories || settings.hrQa || hrQuestionsVal || '';
+    }
     // Resume tab
     const resumeEl = $('#resume-text');
     if (resumeEl) resumeEl.value = settings.resumeConfig || settings.resumeText || '';

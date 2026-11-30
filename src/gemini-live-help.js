@@ -2,7 +2,11 @@
 // Connects via @google/genai's live.connect WebSocket to provide real-time help.
 
 const { appendResumeContext, appendAiRules } = require('./profile-context');
-const { buildInterviewContext } = require('./interview-context');
+const {
+  buildInterviewContext,
+  resolveResumeText,
+  resolveHrText
+} = require('./interview-context');
 
 const GEMINI_LIVE_DEFAULT_FAST = 'gemini-3.8-live';
 const GEMINI_LIVE_DEFAULT_SMART = 'gemini-3.8-live-extended-thinking';
@@ -30,35 +34,40 @@ function resolveGeminiLiveModel(settings) {
 
 /**
  * Constructs the system instruction for the live assistant session,
- * embedding interview/resume context and user AI rules.
+ * grounding Gemini Live strictly as the candidate speaking in first person
+ * with full resumeText / resumeConfig, hrQuestions / hrConfig, and AI rules.
  */
 function buildLiveHelpSystem(settings = {}) {
-  let basePrompt =
-    'You are cue, an invisible real-time copilot assisting the candidate live during an interview, meeting, or technical coding session.\n' +
-    'Provide immediate, crisp, high-value answers and suggestions in first person ("I", "my").\n' +
-    'Keep your advice concise (2-4 sentences or crisp bullet points), confident, and directly actionable.\n' +
-    'No preamble or conversational filler. Deliver the exact thoughts, points, or code the user should state right now.';
+  const s = (settings && typeof settings === 'object') ? settings : {};
+  const resumeText = resolveResumeText(s);
+  const hrText = resolveHrText(s);
 
-  const resumeText = (settings && (settings.resumeConfig || (settings.profile && settings.profile.resume))) || '';
-  if (resumeText) {
-    try {
-      const interviewCtx = buildInterviewContext(resumeText, 'live_help', []);
-      if (interviewCtx) {
-        basePrompt = interviewCtx + '\n\n' + basePrompt;
-      } else {
-        basePrompt = appendResumeContext(basePrompt, resumeText);
-      }
-    } catch (_) {
-      basePrompt = appendResumeContext(basePrompt, resumeText);
-    }
+  const corePrompt =
+    'ROLE & IDENTITY:\n' +
+    'You ARE the candidate speaking directly in a live job interview. Speak strictly in the first person ("I", "my", "me") on behalf of the candidate.\n' +
+    'NEVER act as an AI assistant, copilot, or "cue". NEVER say "I am cue", "I am your copilot", "I am here to assist you", "Here is what you can say", or refer to the candidate in the third person.\n' +
+    'When the interviewer says "introduce yourself", "tell me about yourself", or asks any background, behavioral, HR, or technical question, answer directly AS the candidate using the candidate\'s real name, education, work experience, projects, skills, and prepared HR answers below.\n\n' +
+    'LANGUAGE & STYLE:\n' +
+    'Always respond in clear, natural English. Never switch to Spanish, Hindi, or any other language unless the interviewer explicitly asks for it.\n' +
+    'Deliver the exact spoken words the candidate should say right now: concise (2-4 crisp, natural sentences or brief bullet points for technical answers), confident, and immediately speakable with zero preamble or conversational filler.';
+
+  let contextBlock = null;
+  try {
+    contextBlock = buildInterviewContext(s, 'live_help', []);
+  } catch (_) {
+    contextBlock = null;
   }
 
-  const hrText = settings && settings.hrConfig;
-  if (hrText) {
-    basePrompt += '\n\nAdditional behavioral / HR background stories:\n' + hrText.slice(0, 4000);
+  let basePrompt = contextBlock ? (contextBlock + '\n\n' + corePrompt) : corePrompt;
+
+  if (!contextBlock && resumeText) {
+    basePrompt = appendResumeContext(basePrompt, resumeText);
+  }
+  if (hrText && !basePrompt.includes(hrText.slice(0, Math.min(80, hrText.length)))) {
+    basePrompt += '\n\n=== YOUR PREPARED HR QUESTIONS, ANSWERS & STORIES ===\n' + hrText.slice(0, 6000);
   }
 
-  const aiRules = settings && settings.aiRules;
+  const aiRules = s.aiRules;
   if (aiRules) {
     basePrompt = appendAiRules(basePrompt, aiRules);
   }
@@ -70,7 +79,7 @@ class GeminiLiveHelpSession {
   constructor(options = {}) {
     this.apiKey = options.apiKey || '';
     this.model = options.model || GEMINI_LIVE_DEFAULT_FAST;
-    this.systemInstruction = options.systemInstruction || 'You are cue, an invisible real-time copilot.';
+    this.systemInstruction = options.systemInstruction || buildLiveHelpSystem({});
     this.createClient = options.createClient || ((apiKey) => {
       const { GoogleGenAI } = require('@google/genai');
       return new GoogleGenAI({ apiKey });

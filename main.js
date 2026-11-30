@@ -219,7 +219,7 @@ const { MODES } = require('./src/prompts');
 const { rms16 } = require('./src/wav');
 const { createStreamingSTT } = require('./src/stt-streaming');
 const { AdaptiveVAD, AudioRingBuffer } = require('./src/vad');
-const { buildInterviewContext, detectCategory } = require('./src/interview-context');
+const { buildInterviewContext, detectCategory, resolveResumeText, resolveHrText } = require('./src/interview-context');
 const { startAppLink, stopAppLink, recordEvent, appLinkConsentState, revokeAppLinkCaller } = require('./src/applink');
 const publik = require('./src/publik');
 // The app token release.yml baked into src/publik-build.json (empty in a dev
@@ -1390,8 +1390,8 @@ async function runFeature(mode, userText) {
     const memoryBlock = mode !== 'leetcode' && mode !== 'quiet' && meetingMemory ? meetingMemory.memoryBlock() : null;
     if (memoryBlock) contextBlock = contextBlock ? contextBlock + '\n\n' + memoryBlock : memoryBlock;
     const system = def.buildSystem ? def.buildSystem(contextBlock, settingsForPrompt.aiRules || '') : (def.system || '');
-    const hrVal = (settingsForPrompt.hrConfig != null ? settingsForPrompt.hrConfig : (settingsForPrompt.hrStories || settingsForPrompt.hrQa)) || '';
-    const resumeVal = (settingsForPrompt.resumeConfig != null ? settingsForPrompt.resumeConfig : settingsForPrompt.resumeText) || '';
+    const hrVal = resolveHrText(settingsForPrompt);
+    const resumeVal = resolveResumeText(settingsForPrompt);
     const built = def.build({ transcript, userText: userText || '', hrStories: hrVal, resumeText: resumeVal, hrConfig: hrVal, resumeConfig: resumeVal });
 
     // Watchdog: a provider that stalls mid-stream would otherwise hang the await forever,
