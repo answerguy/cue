@@ -1770,15 +1770,37 @@
     closeLiveHelpBtn.addEventListener('click', hideLiveHelpSidebar);
   }
 
-  if (clearLiveHelpBtn) {
-    clearLiveHelpBtn.addEventListener('click', () => {
-      if (lhList) {
-        lhList.innerHTML = '<div class="lh-placeholder" id="lh-placeholder">Real-time candidate suggestions and coaching will appear here as Gemini Live listens.</div>';
-      }
-      currentLhTurnEl = null;
-      currentLhTextEl = null;
-    });
+  let lastLiveHelpClearTime = 0;
+  function clearLiveHelpOutput(showFeedback = true) {
+    const now = Date.now();
+    if (now - lastLiveHelpClearTime < 150) return;
+    lastLiveHelpClearTime = now;
+    if (lhList) {
+      lhList.innerHTML = '<div class="lh-placeholder" id="lh-placeholder">Real-time candidate suggestions and coaching will appear here as Gemini Live listens.</div>';
+    }
+    currentLhTurnEl = null;
+    currentLhTextEl = null;
+    if (showFeedback) showToast('Live Copilot cleared.', 1500);
   }
+
+  let lastMainHistoryClearTime = 0;
+  function clearMainHistory() {
+    const now = Date.now();
+    if (now - lastMainHistoryClearTime < 150) return;
+    lastMainHistoryClearTime = now;
+    clearMessages();
+    responseCount = 0;
+    if (isQuietMode) {
+      clearQuietOutput();
+    }
+    showToast('Main history cleared.', 1500);
+  }
+
+  if (clearLiveHelpBtn) {
+    clearLiveHelpBtn.addEventListener('click', () => clearLiveHelpOutput(true));
+  }
+  cue.on('live-help:clear', () => clearLiveHelpOutput(true));
+  cue.on('main-history:clear', clearMainHistory);
 
   function startLiveHelpTurn(tierLabel) {
     showLiveHelpSidebar();
@@ -2022,6 +2044,24 @@
       toggleLiveHelp();
       return;
     }
+    // Alt+1: Clear Gemini Live text
+    if (e.altKey && (e.key === '1' || e.code === 'Digit1') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearLiveHelpOutput();
+      return;
+    }
+    // Alt+2: Clear main window text history
+    if (e.altKey && (e.key === '2' || e.code === 'Digit2') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearMainHistory();
+      return;
+    }
+    // Alt+3: Clear transcription (you/them) text history
+    if (e.altKey && (e.key === '3' || e.code === 'Digit3') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearTranscriptionHistory();
+      return;
+    }
     // Ctrl+H (Cmd+H): Run LeetCode mode
     if ((e.ctrlKey || e.metaKey) && (e.key === 'h' || e.key === 'H') && !e.altKey && !e.shiftKey) {
       e.preventDefault();
@@ -2232,6 +2272,24 @@
     if (e.altKey && (e.key === 'd' || e.key === 'D') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
       e.preventDefault();
       toggleLiveHelp();
+      return;
+    }
+    // Alt+1: Clear Gemini Live text
+    if (e.altKey && (e.key === '1' || e.code === 'Digit1') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearLiveHelpOutput();
+      return;
+    }
+    // Alt+2: Clear main window text history
+    if (e.altKey && (e.key === '2' || e.code === 'Digit2') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearMainHistory();
+      return;
+    }
+    // Alt+3: Clear transcription (you/them) text history
+    if (e.altKey && (e.key === '3' || e.code === 'Digit3') && (!e.ctrlKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))) && !e.metaKey) {
+      e.preventDefault();
+      clearTranscriptionHistory();
       return;
     }
     // Ctrl+H (Cmd+H): Run LeetCode mode
@@ -2754,24 +2812,33 @@
   // Transcript toggle removed — sidebar now auto-opens with listening
 
   // Clear transcript
+  let lastTranscriptClearTime = 0;
+  async function clearTranscriptionHistory({ clearMain = false } = {}) {
+    const now = Date.now();
+    if (now - lastTranscriptClearTime < 150) return;
+    lastTranscriptClearTime = now;
+    await cue.clearTranscript();
+    // Also clear the floating interim bar
+    if (interimEl) { interimEl.textContent = ''; interimEl.classList.remove('show'); }
+    transcriptInterimEl = null;
+    clearTranscriptInterim();
+    clearInputInterim();
+    clearTranscriptSidebar();
+    dismissInterviewerPill();
+    if (clearMain && messages) {
+      clearMessages();
+      responseCount = 0;
+    }
+    questionHistory.length = 0;
+    // Only a question auto-filled from the transcript goes; anything the user typed stays.
+    if (inputFromSTT) hardClearSTTFill();
+    showToast('Transcript cleared.', 2500);
+  }
   const clearTranscriptBtn = document.getElementById('clear-transcript-btn');
   if (clearTranscriptBtn) {
-    clearTranscriptBtn.addEventListener('click', async () => {
-      await cue.clearTranscript();
-      // Also clear the floating interim bar
-      if (interimEl) { interimEl.textContent = ''; interimEl.classList.remove('show'); }
-      transcriptInterimEl = null;
-      clearTranscriptInterim();
-      clearInputInterim();
-      clearTranscriptSidebar();
-      dismissInterviewerPill();
-      if (messages) { messages.innerHTML = ''; responseCount = 0; }
-      questionHistory.length = 0;
-      // Only a question auto-filled from the transcript goes; anything the user typed stays.
-      if (inputFromSTT) hardClearSTTFill();
-      showToast('Transcript cleared.', 2500);
-    });
+    clearTranscriptBtn.addEventListener('click', () => clearTranscriptionHistory({ clearMain: true }));
   }
+  cue.on('transcript:clear-trigger', () => clearTranscriptionHistory());
 
   // ---- capture: mic (renderer side) — uses AudioWorklet (modern, off-main-thread) ----
   let audioCtx = null, micStream = null, micWorklet = null;
@@ -5190,6 +5257,10 @@
     const liveHelpBtn = document.querySelector('.act[data-mode="live_help"]');
     const liveHelpHintEl = document.getElementById('live-help-shortcut-hint');
     if (liveHelpHintEl) liveHelpHintEl.textContent = isWindows ? 'Alt+D' : '⌥D';
+    const clearLiveHelpHintEl = document.getElementById('clear-live-help-shortcut-hint');
+    if (clearLiveHelpHintEl) clearLiveHelpHintEl.textContent = isWindows ? 'Alt+1' : '⌥1';
+    const clearTranscriptHintEl = document.getElementById('clear-transcript-shortcut-hint');
+    if (clearTranscriptHintEl) clearTranscriptHintEl.textContent = isWindows ? 'Alt+3' : '⌥3';
     const leetcodeBtn = document.querySelector('.act[data-mode="leetcode"]');
     const leetcodeHintEl = document.getElementById('leetcode-shortcut-hint');
     if (leetcodeHintEl) leetcodeHintEl.textContent = isWindows ? 'Ctrl+H' : '⌘H';

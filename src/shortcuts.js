@@ -26,7 +26,10 @@ const DEFAULTS = {
   opacityUp: 'Alt+P',
   hr: 'Alt+G',
   resume: 'Alt+F',
-  liveHelp: 'Alt+D'
+  liveHelp: 'Alt+D',
+  clearLiveHelp: 'Alt+1',
+  clearMainHistory: 'Alt+2',
+  clearTranscript: 'Alt+3'
 };
 
 // Every action that maps to a shortcut. Values = defaults; can be overridden via settings.

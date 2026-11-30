@@ -145,3 +145,60 @@ test('Alt+X completely hides cue and restores previous opacity with proper state
   assert.match(csSrc, /\\"event\\":\\"alt_x_toggle\\"/);
 });
 
+test('Alt+1, Alt+2, and Alt+3 clear Live Help, Main History, and Transcription History with input swallowing', () => {
+  // shortcuts.js defaults & no conflicts
+  assert.equal(shortcuts.DEFAULTS.clearLiveHelp, 'Alt+1');
+  assert.equal(shortcuts.DEFAULTS.clearMainHistory, 'Alt+2');
+  assert.equal(shortcuts.DEFAULTS.clearTranscript, 'Alt+3');
+  assert.equal(shortcuts.findConflicts(shortcuts.resolveShortcuts()).length, 0);
+
+  // preload.js allows clear IPC channels
+  assert.match(preloadSrc, /'live-help:clear'/);
+  assert.match(preloadSrc, /'main-history:clear'/);
+  assert.match(preloadSrc, /'transcript:clear-trigger'/);
+
+  // main.js registers Alt+1, Alt+2, Alt+3 and dispatches actions
+  assert.match(mainSrc, /globalShortcut\.register\('Alt\+1'/);
+  assert.match(mainSrc, /globalShortcut\.register\('Alt\+2'/);
+  assert.match(mainSrc, /globalShortcut\.register\('Alt\+3'/);
+  assert.match(mainSrc, /action === 'clear_live_help'[\s\S]*?send\('live-help:clear'\)/);
+  assert.match(mainSrc, /action === 'clear_main_history'[\s\S]*?send\('main-history:clear'\)/);
+  assert.match(mainSrc, /action === 'clear_transcript'[\s\S]*?send\('transcript:clear-trigger'\)/);
+
+  // stealth-input.cs defines 0x31, 0x32, 0x33, swallows them, and emits actions
+  assert.match(csSrc, /bool is1 = \(vk == 0x31\);/);
+  assert.match(csSrc, /bool is2 = \(vk == 0x32\);/);
+  assert.match(csSrc, /bool is3 = \(vk == 0x33\);/);
+  assert.match(csSrc, /isAltShortcutKey[\s\S]*?is1 \|\| is2 \|\| is3/);
+  assert.match(csSrc, /case 0x31:[\s\S]*?\\"event\\":\\"shortcut\\",\\"action\\":\\"clear_live_help\\"/);
+  assert.match(csSrc, /case 0x32:[\s\S]*?\\"event\\":\\"shortcut\\",\\"action\\":\\"clear_main_history\\"/);
+  assert.match(csSrc, /case 0x33:[\s\S]*?\\"event\\":\\"shortcut\\",\\"action\\":\\"clear_transcript\\"/);
+
+  // renderer.js wires IPC listeners and input/document keydown handlers
+  assert.match(jsSrc, /cue\.on\('live-help:clear'/);
+  assert.match(jsSrc, /cue\.on\('main-history:clear'/);
+  assert.match(jsSrc, /cue\.on\('transcript:clear-trigger'/);
+  assert.match(jsSrc, /e\.altKey && \(e\.key === '1' \|\| e\.code === 'Digit1'\)[\s\S]*?clearLiveHelpOutput\(\)/);
+  assert.match(jsSrc, /e\.altKey && \(e\.key === '2' \|\| e\.code === 'Digit2'\)[\s\S]*?clearMainHistory\(\)/);
+  assert.match(jsSrc, /e\.altKey && \(e\.key === '3' \|\| e\.code === 'Digit3'\)[\s\S]*?clearTranscriptionHistory\(\)/);
+
+  const docHandlerMatch = jsSrc.match(/document\.addEventListener\('keydown',[\s\S]*?\}\);/);
+  assert.ok(docHandlerMatch, 'document keydown listener must exist');
+  const docBody = docHandlerMatch[0];
+  assert.match(docBody, /e\.altKey && \(e\.key === '1' \|\| e\.code === 'Digit1'\)/);
+  assert.match(docBody, /e\.altKey && \(e\.key === '2' \|\| e\.code === 'Digit2'\)/);
+  assert.match(docBody, /e\.altKey && \(e\.key === '3' \|\| e\.code === 'Digit3'\)/);
+});
+
+test('styles.css uses bounded flex layout so panel and sidebars never clip at the bottom', () => {
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
+  assert.match(cssSrc, /#app\s*\{[\s\S]*?padding-bottom:\s*14px;/);
+  assert.match(cssSrc, /#panel-wrap\s*\{[\s\S]*?flex:\s*0 1 auto;[\s\S]*?min-height:\s*0;/);
+  assert.match(cssSrc, /#panel\s*\{[\s\S]*?flex:\s*0 1 auto;[\s\S]*?min-height:\s*0;/);
+  assert.match(cssSrc, /#panel-main\s*\{[\s\S]*?min-height:\s*0;[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;/);
+  assert.match(cssSrc, /#messages\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?flex:\s*0 1 auto;[\s\S]*?min-height:\s*0;/);
+  assert.doesNotMatch(cssSrc, /#messages\s*\{[^}]*calc\(100vh - 310px\)/);
+  assert.match(cssSrc, /\.ts-list\s*\{[\s\S]*?min-height:\s*0;/);
+  assert.match(cssSrc, /\.lh-list\s*\{[\s\S]*?min-height:\s*0;/);
+});
+

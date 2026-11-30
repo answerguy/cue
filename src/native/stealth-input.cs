@@ -840,6 +840,21 @@ namespace CueStealthInput
                     Console.Out.Flush();
                     return true;
 
+                case 0x31: // '1' key (Alt+1 clear Gemini Live text)
+                    Console.WriteLine("{\"event\":\"shortcut\",\"action\":\"clear_live_help\"}");
+                    Console.Out.Flush();
+                    return true;
+
+                case 0x32: // '2' key (Alt+2 clear main window text history)
+                    Console.WriteLine("{\"event\":\"shortcut\",\"action\":\"clear_main_history\"}");
+                    Console.Out.Flush();
+                    return true;
+
+                case 0x33: // '3' key (Alt+3 clear transcription history)
+                    Console.WriteLine("{\"event\":\"shortcut\",\"action\":\"clear_transcript\"}");
+                    Console.Out.Flush();
+                    return true;
+
                 default:
                     return false;
             }
@@ -965,7 +980,10 @@ namespace CueStealthInput
                     bool isX = (vk == 0x58 || vk == 0x78); // 'X' key (Alt+X)
                     bool isPlus = (vk == 0xBB); // '+' / '=' key
                     bool isMinus = (vk == 0xBD); // '-' / '_' key
-                    bool isAltShortcutKey = isC || isV || isA || isU || isB || isN || isH || isT || isM || isS || isR || isO || isP || isI || isJ || isK || isL || isQ || isW || isE || isY || isG || isF || isD || isX || isPlus || isMinus;
+                    bool is1 = (vk == 0x31); // '1' key (Alt+1)
+                    bool is2 = (vk == 0x32); // '2' key (Alt+2)
+                    bool is3 = (vk == 0x33); // '3' key (Alt+3)
+                    bool isAltShortcutKey = isC || isV || isA || isU || isB || isN || isH || isT || isM || isS || isR || isO || isP || isI || isJ || isK || isL || isQ || isW || isE || isY || isG || isF || isD || isX || isPlus || isMinus || is1 || is2 || is3;
 
                     // A. In focus/stealth mode (_capturing == true), consume Shift and Ctrl keypresses completely!
                     if (_capturing && IsShiftKey(vk))

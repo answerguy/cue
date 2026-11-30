@@ -327,6 +327,12 @@ function triggerShortcutAction(action) {
     send('resume:trigger');
   } else if (action === 'live_help') {
     toggleLiveHelp();
+  } else if (action === 'clear_live_help') {
+    send('live-help:clear');
+  } else if (action === 'clear_main_history') {
+    send('main-history:clear');
+  } else if (action === 'clear_transcript') {
+    send('transcript:clear-trigger');
   } else {
     runFeature(action, '');
   }
@@ -454,7 +460,7 @@ function initStealthHook() {
 // false when another application already owns the combination, and nothing used
 // to look at that — so the only symptom was a key that did nothing. Iris reads
 // this and can say which key is taken instead of guessing from a screenshot.
-const shortcutState = { assist: false, say: false, leetcode: false, hide: false, transcription: false, quit: false, nofocus: false, type: false, transparency: false, previous4: false, history: false, model: false, smart: false, recap: false, retry: false, previousPrompt: false, prevAnswer: false, nextAnswer: false, opacityDown: false, opacityUp: false, moveUp: false, moveLeft: false, moveDown: false, moveRight: false, hr: false, resume: false, liveHelp: false, altX: false };
+const shortcutState = { assist: false, say: false, leetcode: false, hide: false, transcription: false, quit: false, nofocus: false, type: false, transparency: false, previous4: false, history: false, model: false, smart: false, recap: false, retry: false, previousPrompt: false, prevAnswer: false, nextAnswer: false, opacityDown: false, opacityUp: false, moveUp: false, moveLeft: false, moveDown: false, moveRight: false, hr: false, resume: false, liveHelp: false, altX: false, clearLiveHelp: false, clearMainHistory: false, clearTranscript: false };
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
 const isLinux = process.platform === 'linux';
@@ -801,7 +807,7 @@ function saveWindowPosition() {
 
 function createWindow() {
   const { workArea } = screen.getPrimaryDisplay();
-  const W = SIDE_W + MAIN_W + SIDE_W, H = 680;
+  const W = SIDE_W + MAIN_W + SIDE_W, H = Math.min(680, workArea.height);
 
   const savedSettings = store.getSettings();
   let startX = Math.round(workArea.x + (workArea.width - MAIN_W) / 2);
@@ -1988,6 +1994,15 @@ function registerShortcuts() {
   });
   shortcutState.altX = globalShortcut.register('Alt+X', () => {
     send('alt-x:toggle');
+  });
+  shortcutState.clearLiveHelp = globalShortcut.register('Alt+1', () => {
+    triggerShortcutAction('clear_live_help');
+  });
+  shortcutState.clearMainHistory = globalShortcut.register('Alt+2', () => {
+    triggerShortcutAction('clear_main_history');
+  });
+  shortcutState.clearTranscript = globalShortcut.register('Alt+3', () => {
+    triggerShortcutAction('clear_transcript');
   });
   for (const [name, wasRegistered] of Object.entries(shortcutState)) {
     if (!wasRegistered) {
