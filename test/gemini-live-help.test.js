@@ -6,7 +6,9 @@ const path = require('node:path');
 const {
   GEMINI_LIVE_DEFAULT_FAST,
   GEMINI_LIVE_DEFAULT_SMART,
+  GEMINI_LIVE_DEFAULT_LANGUAGE,
   resolveGeminiLiveModel,
+  resolveGeminiLiveLanguage,
   buildLiveHelpSystem,
   GeminiLiveHelpSession
 } = require('../src/gemini-live-help');
@@ -75,7 +77,7 @@ test('buildLiveHelpSystem speaks strictly as the candidate in first person with 
   assert.match(prompt, /You ARE the candidate/i);
   assert.match(prompt, /NEVER act as an AI assistant, copilot, or "cue"/i);
   assert.match(prompt, /first person/i);
-  assert.match(prompt, /clear, natural English/i);
+  assert.match(prompt, /en-US/i);
   assert.match(prompt, /Senior Full Stack Engineer/i);
   assert.match(prompt, /Handled high pressure incident/i);
   assert.match(prompt, /Keep responses under 3 sentences/i);
@@ -330,5 +332,47 @@ test('GeminiLiveHelpSession uses AUDIO modality, enables outputAudioTranscriptio
     ', maintain two pointers.'
   ]);
   assert.equal(turnResult, 'To implement a binary search, maintain two pointers.');
+});
+
+test('Gemini Live enforces configured languageCode in speechConfig, system prompt, settings UI, and config template', async () => {
+  assert.equal(GEMINI_LIVE_DEFAULT_LANGUAGE, 'en-US');
+  assert.equal(resolveGeminiLiveLanguage({}), 'en-US');
+  assert.equal(resolveGeminiLiveLanguage({ liveHelp: { languageCode: 'en-GB' } }), 'en-GB');
+  assert.equal(resolveGeminiLiveLanguage({ models: { geminiLive: { languageCode: 'en-IN' } } }), 'en-IN');
+  assert.equal(resolveGeminiLiveLanguage({ liveHelpLanguage: 'fr-FR' }), 'fr-FR');
+
+  const prompt = buildLiveHelpSystem({ liveHelp: { languageCode: 'en-GB' } });
+  assert.match(prompt, /British English \(en-GB\)/);
+  assert.match(prompt, /respond only in British English/i);
+
+  let capturedConfig = null;
+  const fakeClient = {
+    live: {
+      connect: async (params) => {
+        capturedConfig = params.config;
+        return { sendRealtimeInput() {}, sendClientContent() {}, close() {} };
+      }
+    }
+  };
+
+  const defaultSession = new GeminiLiveHelpSession({ apiKey: 'k', createClient: () => fakeClient });
+  await defaultSession.connect();
+  assert.deepEqual(capturedConfig.speechConfig, { languageCode: 'en-US' });
+
+  const customSession = new GeminiLiveHelpSession({
+    apiKey: 'k',
+    languageCode: 'en-GB',
+    createClient: () => fakeClient
+  });
+  await customSession.connect();
+  assert.deepEqual(capturedConfig.speechConfig, { languageCode: 'en-GB' });
+
+  assert.match(htmlSrc, /id="gemini-live-language"/);
+  assert.match(rendererSrc, /#gemini-live-language/);
+  assert.match(rendererSrc, /settings\.liveHelp\.languageCode\s*=\s*liveLanguageVal/);
+  assert.match(mainSrc, /resolveGeminiLiveLanguage\(settings\)/);
+
+  const exampleCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'portable-config.example.json'), 'utf8'));
+  assert.equal(exampleCfg.liveHelp.languageCode, 'en-US');
 });
 

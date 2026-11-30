@@ -171,6 +171,7 @@ const DEFAULTS = {
   },
   liveHelp: {
     enabled: false,
+    languageCode: 'en-US',
     models: {
       fast: 'gemini-3.8-live',
       smart: 'gemini-3.8-live-extended-thinking'

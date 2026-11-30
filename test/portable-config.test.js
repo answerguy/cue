@@ -56,6 +56,7 @@ test('portable-config.example.json exists, is valid JSON, and defines all schema
   assert.ok('gemini' in content.models);
   assert.ok('hrConfig' in content);
   assert.ok('resumeConfig' in content);
+  assert.equal(content.liveHelp.languageCode, 'en-US');
   assert.equal(content.quietMode, true);
 });
 

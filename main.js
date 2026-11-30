@@ -268,6 +268,7 @@ const { createAutotyper } = require('./src/autotyper');
 const {
   GeminiLiveHelpSession,
   resolveGeminiLiveModel,
+  resolveGeminiLiveLanguage,
   buildLiveHelpSystem
 } = require('./src/gemini-live-help');
 
@@ -364,6 +365,7 @@ async function toggleLiveHelp(forceState) {
   }
 
   const model = resolveGeminiLiveModel(settings);
+  const languageCode = resolveGeminiLiveLanguage(settings);
   const tier = settings.smart ? 'smart' : 'fast';
   const systemInstruction = buildLiveHelpSystem(settings);
 
@@ -371,6 +373,7 @@ async function toggleLiveHelp(forceState) {
   liveHelpSession = new GeminiLiveHelpSession({
     apiKey: settings.apiKeys.gemini,
     model,
+    languageCode,
     systemInstruction,
     onStatusChange: (status) => {
       send('live-help:status', { status, model, tier });

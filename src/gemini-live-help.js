@@ -10,6 +10,7 @@ const {
 
 const GEMINI_LIVE_DEFAULT_FAST = 'gemini-3.8-live';
 const GEMINI_LIVE_DEFAULT_SMART = 'gemini-3.8-live-extended-thinking';
+const GEMINI_LIVE_DEFAULT_LANGUAGE = 'en-US';
 
 /**
  * Resolves the active model for Gemini Live Help based on the fast/smart tier.
@@ -33,6 +34,35 @@ function resolveGeminiLiveModel(settings) {
 }
 
 /**
+ * Resolves the enforced BCP-47 language code for Gemini Live Help (e.g. "en-US").
+ */
+function resolveGeminiLiveLanguage(settings) {
+  const s = settings || {};
+  const configured =
+    (s.liveHelp && s.liveHelp.languageCode) ||
+    s.liveHelpLanguage ||
+    s.geminiLiveLanguage ||
+    (s.models && s.models.geminiLive && s.models.geminiLive.languageCode) ||
+    (s.models && s.models['gemini-live'] && s.models['gemini-live'].languageCode);
+
+  if (configured && typeof configured === 'string' && configured.trim()) {
+    return configured.trim();
+  }
+
+  return GEMINI_LIVE_DEFAULT_LANGUAGE;
+}
+
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+
+function formatLanguageName(languageCode) {
+  try {
+    return languageNames.of(languageCode) || languageCode;
+  } catch (_) {
+    return languageCode;
+  }
+}
+
+/**
  * Constructs the system instruction for the live assistant session,
  * grounding Gemini Live strictly as the candidate speaking in first person
  * with full resumeText / resumeConfig, hrQuestions / hrConfig, and AI rules.
@@ -41,6 +71,8 @@ function buildLiveHelpSystem(settings = {}) {
   const s = (settings && typeof settings === 'object') ? settings : {};
   const resumeText = resolveResumeText(s);
   const hrText = resolveHrText(s);
+  const languageCode = resolveGeminiLiveLanguage(s);
+  const languageName = formatLanguageName(languageCode);
 
   const corePrompt =
     'ROLE & IDENTITY:\n' +
@@ -48,7 +80,7 @@ function buildLiveHelpSystem(settings = {}) {
     'NEVER act as an AI assistant, copilot, or "cue". NEVER say "I am cue", "I am your copilot", "I am here to assist you", "Here is what you can say", or refer to the candidate in the third person.\n' +
     'When the interviewer says "introduce yourself", "tell me about yourself", or asks any background, behavioral, HR, or technical question, answer directly AS the candidate using the candidate\'s real name, education, work experience, projects, skills, and prepared HR answers below.\n\n' +
     'LANGUAGE & STYLE:\n' +
-    'Always respond in clear, natural English. Never switch to Spanish, Hindi, or any other language unless the interviewer explicitly asks for it.\n' +
+    `Respond ONLY in ${languageName} (${languageCode}). You must respond only in ${languageName}. NEVER switch to any other language regardless of background noise or unclear audio unless the interviewer explicitly asks for a different language.\n` +
     'Deliver the exact spoken words the candidate should say right now: concise (2-4 crisp, natural sentences or brief bullet points for technical answers), confident, and immediately speakable with zero preamble or conversational filler.';
 
   let contextBlock = null;
@@ -79,7 +111,8 @@ class GeminiLiveHelpSession {
   constructor(options = {}) {
     this.apiKey = options.apiKey || '';
     this.model = options.model || GEMINI_LIVE_DEFAULT_FAST;
-    this.systemInstruction = options.systemInstruction || buildLiveHelpSystem({});
+    this.languageCode = resolveGeminiLiveLanguage({ liveHelp: { languageCode: options.languageCode } });
+    this.systemInstruction = options.systemInstruction || buildLiveHelpSystem({ liveHelp: { languageCode: this.languageCode } });
     this.createClient = options.createClient || ((apiKey) => {
       const { GoogleGenAI } = require('@google/genai');
       return new GoogleGenAI({ apiKey });
@@ -123,6 +156,11 @@ class GeminiLiveHelpSession {
       if (responseModalities.includes('AUDIO')) {
         liveConfig.outputAudioTranscription = {};
         liveConfig.inputAudioTranscription = {};
+        if (this.languageCode) {
+          liveConfig.speechConfig = {
+            languageCode: this.languageCode
+          };
+        }
       }
 
       const ai = this.createClient(this.apiKey);
@@ -267,7 +305,9 @@ class GeminiLiveHelpSession {
 module.exports = {
   GEMINI_LIVE_DEFAULT_FAST,
   GEMINI_LIVE_DEFAULT_SMART,
+  GEMINI_LIVE_DEFAULT_LANGUAGE,
   resolveGeminiLiveModel,
+  resolveGeminiLiveLanguage,
   buildLiveHelpSystem,
   GeminiLiveHelpSession
 };

@@ -4305,6 +4305,13 @@
                           (settings.models && settings.models.geminiLive && settings.models.geminiLive.smart) ||
                           'gemini-3.8-live-extended-thinking';
     }
+    const liveLanguageEl = $('#gemini-live-language');
+    if (liveLanguageEl) {
+      liveLanguageEl.value = (settings.liveHelp && settings.liveHelp.languageCode) ||
+                             settings.liveHelpLanguage ||
+                             (settings.models && settings.models.geminiLive && settings.models.geminiLive.languageCode) ||
+                             'en-US';
+    }
     const modelToggle = Array.isArray(settings.modelToggle) && settings.modelToggle.length >= 4
       ? settings.modelToggle
       : ['gemini', 'groq', 'custom', 'ollama'];
@@ -4818,10 +4825,13 @@
     settings.models[settings.provider].smart = $('#model-smart').value.trim();
     const liveFastVal = $('#gemini-live-model-fast')?.value.trim() || 'gemini-3.8-live';
     const liveSmartVal = $('#gemini-live-model-smart')?.value.trim() || 'gemini-3.8-live-extended-thinking';
+    const liveLanguageVal = $('#gemini-live-language')?.value.trim() || 'en-US';
     if (!settings.models.geminiLive) settings.models.geminiLive = {};
     settings.models.geminiLive.fast = liveFastVal;
     settings.models.geminiLive.smart = liveSmartVal;
+    settings.models.geminiLive.languageCode = liveLanguageVal;
     if (!settings.liveHelp) settings.liveHelp = {};
+    settings.liveHelp.languageCode = liveLanguageVal;
     settings.liveHelp.models = { fast: liveFastVal, smart: liveSmartVal };
     if (!Array.isArray(settings.modelToggle) || settings.modelToggle.length < 4) {
       settings.modelToggle = ['gemini', 'groq', 'custom', 'ollama'];
