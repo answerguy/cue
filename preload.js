@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('cue', {
   sherpaModelImport: (modelId) => ipcRenderer.invoke('sherpa:model-import', modelId),
   platformInfo: () => ipcRenderer.invoke('platform:info'),
   ask: (payload) => ipcRenderer.send('ask', payload),
+  captureStart: () => ipcRenderer.invoke('capture:start').catch((err) => {
+    console.error('[cue] captureStart error', err);
+    return false;
+  }),
   captureToggle: () => ipcRenderer.invoke('capture:toggle').catch((err) => {
     console.error('[cue] captureToggle error', err);
     return false;

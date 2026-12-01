@@ -257,7 +257,8 @@ function buildInterviewContext(settings, mode, transcript) {
       blocks.push(
         '=== YOUR OWN RESUME, IDENTITY & EXPERIENCE (YOU ARE THIS CANDIDATE) ===\n' +
         clip(resume.trim(), 8000) + '\n' +
-        'IMPORTANT: You ARE the person described in this resume. Use this exact name, education, work history, projects, and skills whenever asked to introduce yourself or answer background/technical questions.'
+        'IMPORTANT: You ARE the person described in this resume. Prioritize this resume first for questions about your identity, background, education, work history, projects, and listed skills. ' +
+        'However, NEVER treat the resume as a limit on what topics you can answer: if a technical, conceptual, cloud, architecture, or general question is not covered in the resume, answer it directly and accurately using your own general engineering knowledge without refusing or deflecting back to your resume.'
       );
     }
     if (hasJD) {

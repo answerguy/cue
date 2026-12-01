@@ -376,3 +376,31 @@ test('Gemini Live enforces configured languageCode in speechConfig, system promp
   assert.equal(exampleCfg.liveHelp.languageCode, 'en-US');
 });
 
+test('enabling Live Help automatically turns on live transcription one-way without turning it off on disconnect', () => {
+  assert.match(mainSrc, /function startCaptureIdempotent\(\)/);
+  assert.match(mainSrc, /ipcMain\.handle\('capture:start',\s*\(\)\s*=>\s*startCaptureIdempotent\(\)\)/);
+  assert.match(preloadSrc, /captureStart:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('capture:start'\)/);
+  assert.match(rendererSrc, /async function ensureTranscriptionOn\(\)/);
+  assert.match(rendererSrc, /cue\.captureStart/);
+
+  // Only called when isLiveHelpActive is true; else branch must only disconnect/hide sidebar
+  const liveHelpStateMatch = rendererSrc.match(/cue\.on\('live-help:state',\s*\(s\)\s*=>\s*\{[\s\S]*?\n  \}\);/);
+  assert.ok(liveHelpStateMatch, 'live-help:state listener must exist');
+  const listenerBody = liveHelpStateMatch[0];
+  assert.match(listenerBody, /if \(isLiveHelpActive\) \{[\s\S]*?ensureTranscriptionOn\(\);[\s\S]*?\} else \{/);
+  const elseBody = listenerBody.split('} else {')[1];
+  assert.doesNotMatch(elseBody, /captureToggle|setCapturing|stopSystemAudio|stopMic|toggleTranscription/);
+});
+
+test('Gemini Live prioritizes resume context first and falls back to general knowledge for out-of-resume topics', () => {
+  const prompt = buildLiveHelpSystem({
+    resumeText: 'Full-stack web developer skilled in React, Node.js, Python, and TensorFlow.'
+  });
+
+  assert.match(prompt, /Prioritize this resume first/i);
+  assert.match(prompt, /KNOWLEDGE PRIORITY & FALLBACK/i);
+  assert.match(prompt, /NOT mentioned in the resume/i);
+  assert.match(prompt, /NEVER refuse to answer/i);
+  assert.match(prompt, /general knowledge/i);
+});
+

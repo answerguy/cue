@@ -138,6 +138,27 @@ test('refuses to launch cue if stealth input is not working and shows 20% opacit
   assert.match(mainSrc, /showStealthFailureWarningAndExit\(\);/);
 });
 
+test('shows permanent red warning pill when Cue is launched with CUE_NO_PROTECT', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
+  const jsSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer.js'), 'utf8');
+
+  assert.match(mainSrc, /contentProtectionDisabled:\s*Boolean\(process\.env\.CUE_NO_PROTECT\)/);
+  assert.match(cssSrc, /\.toast-pill\.toast-danger\s*\{/);
+  assert.match(jsSrc, /function showUnsafeProtectionBanner\(\)/);
+  assert.match(jsSrc, /id\s*=\s*'unsafe-protect-toast'/);
+  assert.match(jsSrc, /visible to screenshare/i);
+  assert.match(jsSrc, /platformInfo\.contentProtectionDisabled[\s\S]*?showUnsafeProtectionBanner\(\)/);
+
+  // Ensure showUnsafeProtectionBanner never schedules a fade-out timeout
+  const fnMatch = jsSrc.match(/function showUnsafeProtectionBanner\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch, 'showUnsafeProtectionBanner must exist');
+  assert.doesNotMatch(fnMatch[0], /setTimeout/);
+  assert.doesNotMatch(fnMatch[0], /classList\.remove\('show'\)/);
+});
+
 
 
 

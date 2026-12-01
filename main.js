@@ -1661,6 +1661,17 @@ ipcMain.on('publik:open', (_e, url) => {
   if (!target) { recordEvent({ level: 'warn', event: 'publik_open_dropped', msg: '', frame: 'publik:open', context: {} }); return; }
   shell.openExternal(target).catch(() => {});
 });
+function startCaptureIdempotent() {
+  if (desiredCaptureState && state.capturing) {
+    return Promise.resolve(true);
+  }
+  desiredCaptureState = true;
+  captureTransition = captureTransition
+    .catch(() => state.capturing)
+    .then(() => setCapturing(true));
+  return captureTransition;
+}
+ipcMain.handle('capture:start', () => startCaptureIdempotent());
 ipcMain.handle('capture:toggle', () => {
   const targetState = !desiredCaptureState;
   desiredCaptureState = targetState;
@@ -1743,7 +1754,8 @@ ipcMain.handle('sherpa:model-import', async (_event, modelId) => {
 ipcMain.handle('platform:info', () => ({
   platform: process.platform,
   winBuild: WIN_BUILD,
-  winSupportsContentProtection: WIN_SUPPORTS_CONTENT_PROTECTION
+  winSupportsContentProtection: WIN_SUPPORTS_CONTENT_PROTECTION,
+  contentProtectionDisabled: Boolean(process.env.CUE_NO_PROTECT)
 }));
 ipcMain.handle('nofocus:get', () => isNoFocusMode);
 ipcMain.handle('nofocus:set', (_e, enabled) => {

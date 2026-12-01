@@ -727,6 +727,85 @@
   // FIX #7: Toast queue system — ensures latest toast wins cleanly without stacking
   let toastTimer = null;
   let toastFadeTimer = null;
+
+  function positionToastPill(el, stackOffset = 0) {
+    if (!el) return;
+    const panelWrap = document.getElementById('panel-wrap');
+    const appEl = document.getElementById('app');
+    const isCollapsed = !panelWrap || panelWrap.classList.contains('collapsed');
+
+    if (isCollapsed && appEl) {
+      if (el.parentElement !== appEl) appEl.appendChild(el);
+      const tb = document.getElementById('toolbar');
+      const tbBottom = tb ? tb.getBoundingClientRect().bottom : 54;
+      el.style.top = `${Math.round(tbBottom + 10 + stackOffset)}px`;
+      el.style.bottom = 'auto';
+      return;
+    }
+
+    if (panelWrap) {
+      if (el.parentElement !== panelWrap) panelWrap.appendChild(el);
+      const wrapRect = panelWrap.getBoundingClientRect();
+      if (wrapRect.bottom + 48 + stackOffset > window.innerHeight) {
+        el.style.top = 'auto';
+        el.style.bottom = `${12 + stackOffset}px`;
+      } else {
+        el.style.top = stackOffset ? `calc(100% + ${10 + stackOffset}px)` : '';
+        el.style.bottom = '';
+      }
+    } else if (el.parentElement !== document.body) {
+      document.body.appendChild(el);
+    }
+  }
+
+  function syncUnsafeProtectBannerPosition(bannerEl) {
+    const banner = bannerEl || document.getElementById('unsafe-protect-toast');
+    if (!banner || !banner.classList.contains('show')) return;
+    const panelWrap = document.getElementById('panel-wrap');
+    const appEl = document.getElementById('app');
+    const isCollapsed = !panelWrap || panelWrap.classList.contains('collapsed');
+
+    if (isCollapsed && appEl) {
+      if (banner.parentElement !== appEl) appEl.appendChild(banner);
+      const tb = document.getElementById('toolbar');
+      const tbBottom = tb ? tb.getBoundingClientRect().bottom : 54;
+      banner.style.top = `${Math.round(tbBottom + 68)}px`;
+      banner.style.bottom = 'auto';
+      return;
+    }
+
+    if (panelWrap) {
+      const wrapRect = panelWrap.getBoundingClientRect();
+      if (wrapRect.bottom + 108 <= window.innerHeight) {
+        if (banner.parentElement !== panelWrap) panelWrap.appendChild(banner);
+        banner.style.top = 'calc(100% + 68px)';
+        banner.style.bottom = '';
+      } else if (appEl) {
+        if (banner.parentElement !== appEl) appEl.appendChild(banner);
+        banner.style.top = 'auto';
+        banner.style.bottom = '8px';
+      }
+    }
+  }
+
+  function showUnsafeProtectionBanner() {
+    let banner = document.getElementById('unsafe-protect-toast');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'unsafe-protect-toast';
+      banner.className = 'toast-pill toast-danger';
+      banner.setAttribute('role', 'status');
+      banner.textContent = 'WARNING: CUE is visible to screenshare';
+    }
+    banner.classList.add('show');
+    syncUnsafeProtectBannerPosition(banner);
+    const panelWrap = document.getElementById('panel-wrap');
+    if (panelWrap && typeof ResizeObserver === 'function' && !panelWrap._unsafeProtectObserver) {
+      panelWrap._unsafeProtectObserver = new ResizeObserver(() => syncUnsafeProtectBannerPosition());
+      panelWrap._unsafeProtectObserver.observe(panelWrap);
+    }
+  }
+
   function showToast(message, ms) {
     let el = document.getElementById('toast');
     const panelWrap = document.getElementById('panel-wrap');
@@ -742,18 +821,15 @@
     // Immediately update content (no stacking)
     el.textContent = message;
 
-    // Guard against window bottom clipping: if panel-wrap reaches near the bottom of the window,
-    // dock toast inside panel-wrap at the bottom so it is never clipped off-screen.
-    if (panelWrap) {
-      const wrapRect = panelWrap.getBoundingClientRect();
-      if (wrapRect.bottom + 48 > window.innerHeight) {
-        el.style.top = 'auto';
-        el.style.bottom = '12px';
-      } else {
-        el.style.top = '';
-        el.style.bottom = '';
-      }
-    }
+    // Keep green status popups in their normal spot above the lower red warning pill
+    const unsafeBanner = document.getElementById('unsafe-protect-toast');
+    const bannerDockedInside = Boolean(
+      unsafeBanner &&
+      unsafeBanner.classList.contains('show') &&
+      panelWrap &&
+      panelWrap.getBoundingClientRect().bottom + 108 > window.innerHeight
+    );
+    positionToastPill(el, bannerDockedInside ? 36 : 0);
 
     el.classList.add('show');
     toastTimer = setTimeout(() => {
@@ -1890,6 +1966,7 @@
       const tierLabel = s.tier === 'smart' ? 'Gemini 3.8 Live Extended Thinking' : 'Gemini 3.8 Live';
       showToast(`⚡ Live Help connected (${tierLabel}) · Alt+D to toggle`, 2500);
       showLiveHelpSidebar();
+      void ensureTranscriptionOn();
     } else {
       showToast('Live Help disconnected', 2000);
       hideLiveHelpSidebar();
@@ -2576,6 +2653,7 @@
     } else if (reopenSidebarOnExpand) {
       showSidebar();
     }
+    syncUnsafeProtectBannerPosition();
   }
   $('#hide-btn').addEventListener('click', toggleHide);
   cue.on('hide:toggle', toggleHide);
@@ -2781,6 +2859,29 @@
 
   // Toggle transcription (start/stop listening). Kick off system-audio capture straight from the click so
   // the user-gesture is fresh for getDisplayMedia (loopback capture needs it).
+  let ensureTranscriptionPromise = null;
+  async function ensureTranscriptionOn() {
+    if (ensureTranscriptionPromise) return ensureTranscriptionPromise;
+    ensureTranscriptionPromise = (async () => {
+      const stopBtn = $('#stop-btn');
+      if (stopBtn && stopBtn.classList.contains('active')) return true;
+      try {
+        const st = typeof cue.captureState === 'function' ? await cue.captureState() : null;
+        if (st && st.active) return true;
+      } catch (_) {}
+      lastTranscriptionToggleTime = Date.now();
+      try { await startSystemAudio(); } catch (_) { /* handled inside startSystemAudio */ }
+      const active = typeof cue.captureStart === 'function'
+        ? await cue.captureStart()
+        : await cue.captureToggle();
+      if (!active) stopSystemAudio();
+      return active;
+    })().finally(() => {
+      ensureTranscriptionPromise = null;
+    });
+    return ensureTranscriptionPromise;
+  }
+
   let lastTranscriptionToggleTime = 0;
   async function toggleTranscription() {
     const now = Date.now();
@@ -4989,7 +5090,10 @@
     const dynamicMainW = Math.max(700, window.innerWidth - (sideW * 2));
     document.documentElement.style.setProperty('--main-w', `${dynamicMainW}px`);
   }
-  window.addEventListener('resize', syncWindowWidth);
+  window.addEventListener('resize', () => {
+    syncWindowWidth();
+    syncUnsafeProtectBannerPosition();
+  });
   syncWindowWidth();
 
   // ---- click-through: only the UI blocks the mouse; empty gaps pass to your screen ----
@@ -5324,6 +5428,10 @@
       const ob = OB_STEPS[1];
       ob.buttons = ob.buttons.filter((b) => !b.label.toLowerCase().includes('screen'));
       ob.body = 'cue needs microphone permission to hear you. Click the button below to open Windows microphone settings and allow cue.<br><br><strong>Screen capture works automatically on Windows 10</strong> — no additional permission needed.<ul><li><strong>Microphone</strong> — to hear you</li><li><strong>Screen recording</strong> — works automatically on Windows 10</li></ul>';
+    }
+
+    if (platformInfo && (platformInfo.contentProtectionDisabled || (isWindows && !platformInfo.winSupportsContentProtection))) {
+      showUnsafeProtectionBanner();
     }
 
     smartBtn.classList.toggle('on', !!settings.smart);

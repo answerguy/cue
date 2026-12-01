@@ -331,6 +331,7 @@ const MODES = {
       return applyRules(buildSystem(
         'You are cue, an invisible real-time copilot providing live help during an interview or meeting. ' +
         BASE_RULES +
+        'First prioritize the candidate\'s resume and interview context when the question involves their background, projects, or listed skills; if a technical or general topic is not in the resume context, answer it directly and accurately using your own general knowledge without refusing or deflecting back to the resume. ' +
         'Deliver direct, concise, high-impact suggestions and answers in the first person ("I", "my") with zero preamble.',
         contextBlock
       ), aiRules, 'live_help');
